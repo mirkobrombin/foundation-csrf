@@ -1,0 +1,61 @@
+package csrf
+
+import octets
+import seal
+import std.text
+
+fn keysOf(byte u64) seal.Keys {
+    var secret = octets.New()
+    secret.Resize(32, byte)
+    const keys = seal.NewKeys(secret) else reason {
+        panic(reason)
+    }
+    keys
+}
+
+test "tokens belong to a session" {
+    const keys = keysOf(1)
+    const token = Token(keys, "abc", 100)
+    expect(token != Token(keys, "abc", 100))
+    expect(IsValid(keys, "abc", token, 99))
+    expect(!IsValid(keys, "abc", token, 100))
+    expect(!IsValid(keys, "abd", token, 99))
+    expect(!IsValid(keysOf(2), "abc", token, 99))
+    expect(!IsValid(keys, "abc", "", 99) && !IsValid(keys, "abc", "x", 99))
+    // A text that was signed for something else is not a token.
+    expect(!IsValid(keys, "abc", keys.Sign("abc", "x", 100), 99))
+}
+
+fn from(method String, site String, origin String) Request {
+    Request {
+        Method = text.Copy(method)
+        Host = "example.com"
+        Origin = text.Copy(origin)
+        Site = text.Copy(site)
+    }
+}
+
+test "requests of other sites are told apart" {
+    expect(IsFromHere(from("GET", "cross-site", "https://evil.com")))
+    expect(IsFromHere(from("POST", "same-origin", "https://example.com")))
+    expect(IsFromHere(from("POST", "none", "")))
+    expect(!IsFromHere(from("POST", "cross-site", "https://example.com")))
+    expect(!IsFromHere(from("POST", "same-site", "https://a.example.com")))
+    expect(IsFromHere(from("DELETE", "", "https://EXAMPLE.com")))
+    expect(IsFromHere(from("POST", "", "https://example.com:443")))
+    expect(!IsFromHere(from("POST", "", "https://example.com:8443")))
+    expect(!IsFromHere(from("POST", "", "https://example.com.evil.com")))
+    expect(!IsFromHere(from("POST", "", "null")))
+    expect(IsFromHere(from("PUT", "", "")))
+    expect(!IsFromHere(from("get", "cross-site", "https://evil.com")))
+}
+
+test "other origins can be trusted" {
+    const others = ["https://login.example.com"]
+    const login = from("POST", "same-site", "https://login.example.com")
+    expect(IsTrusted(login, others) && !IsFromHere(login))
+    const evil = from("POST", "cross-site", "https://evil.com")
+    expect(!IsTrusted(evil, others))
+    const hidden = from("POST", "cross-site", "")
+    expect(!IsTrusted(hidden, others) && !IsTrusted(hidden, [""]))
+}

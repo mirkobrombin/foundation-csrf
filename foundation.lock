@@ -1,0 +1,17 @@
+format foundation.lock/v1
+root csrf 0.1.0
+target linux
+package basex 0.1.0 sha256:8b1516374061124f572073e06c4c8ad98e9fc65a2438016126adf5d7b785d3df registry foundation
+package octets 0.1.2 sha256:6fbd7d2185dda3d364a6ca64c6ab3f44ce1077075bf66ac3a1ce788deb78768f registry foundation
+package seal 0.1.0 sha256:3a76e7e9884805419e13b9c315a84e9ca3e2775eda780508f6a29258f56bc233 registry foundation
+package uri 0.1.1 sha256:05360d44bc6ed406c1c23be0c36df4e7a9583668d4b1b336a1a361b5945196a8 registry foundation
+package vec 0.1.1 sha256:807efa5e5ae85ba623be9be18ddd394d797cafe400a2fd752afbc3e5842d3bbb registry foundation
+edge basex octets
+edge csrf octets
+edge csrf seal
+edge csrf uri
+edge seal basex
+edge seal octets
+edge seal vec
+edge uri octets
+edge uri vec

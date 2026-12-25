@@ -1,0 +1,84 @@
+package csrf
+
+import octets
+import seal
+import std.bytes
+import std.text
+import uri
+
+// Returns a token for the forms of a session, which opens until a second since
+// 1970. Every call gives another one, so that a compressed page does not give
+// it away. The session is anything that only its owner has, such as the value
+// of the session cookie.
+fn Token(keys seal.Keys, session String, until u64) String {
+    const drawn = bytes.Random(16) else {
+        panic("no random bytes")
+    }
+    const value = octets.FromBytes(drawn).Hex()
+    keys.Sign("csrf:" + session, value, until)
+}
+
+// Tells whether a token was made for a session and is not over.
+fn IsValid(
+    keys seal.Keys,
+    session String,
+    token String,
+    now u64
+) bool {
+    keys.Open("csrf:" + session, token, now).IsSome()
+}
+
+// What a browser tells about where a request comes from.
+struct Request {
+    // Holds the method, such as `POST`.
+    Method String
+    // Holds the header `Host`, with its port when it has one.
+    Host String
+    // Holds the header `Origin`, or an empty text.
+    Origin String
+    // Holds the header `Sec-Fetch-Site`, or an empty text.
+    Site String
+}
+
+// Tells whether a request comes from the same origin, after its headers. This
+// alone protects browsers since 2023. Requests that only read are always fine,
+// so they must not change anything. A request without both headers does not
+// come from a browser, and is fine too.
+fn IsFromHere(request Request) bool {
+    const method = text.Copy(request.Method)
+    if method == "GET" || method == "HEAD" || method == "OPTIONS" return true
+    if request.Site != "" {
+        return request.Site == "same-origin" || request.Site == "none"
+    }
+    if request.Origin == "" return true
+    isOriginOf(request.Origin, request.Host)
+}
+
+// Tells whether a request comes from this origin or another one that is
+// trusted, such as `https://login.example.com`.
+fn IsTrusted(request Request, others [String]) bool {
+    if IsFromHere(request) return true
+    for origin in others {
+        if request.Origin != "" && request.Origin == origin return true
+    }
+    false
+}
+
+fn isOriginOf(origin String, host String) bool {
+    const from = uri.Parse(origin) else {
+        return false
+    }
+    // The scheme only tells which port is the usual one, which both leave out.
+    const here = uri.Parse(from.Scheme + "://" + host) else {
+        return false
+    }
+    if from.Host() == "" || from.Host() != here.Host() return false
+    portOf(from) == portOf(here)
+}
+
+fn portOf(address uri.Uri) u64 {
+    match address.Port() {
+        Some(port): port
+        None: 0
+    }
+}
